@@ -8,6 +8,13 @@ on:
       - 'v[0-9]+.[0-9]+.[0-9]+'
   workflow_dispatch:
     inputs:
+      macos_runner:
+        description: GitHub-hosted macOS runner
+        type: choice
+        default: macos-15
+        options:
+          - macos-15
+          - macos-15-intel
       xcode_asset_id:
         description: Draft release asset ID for a Unity Xcode export
         type: string
@@ -22,7 +29,7 @@ permissions:
 
 jobs:
   build-ios:
-    runs-on: macos-15
+    runs-on: ${{ inputs.macos_runner || 'macos-15' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
