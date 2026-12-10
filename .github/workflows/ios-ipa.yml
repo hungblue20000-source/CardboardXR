@@ -7,6 +7,15 @@ on:
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+'
   workflow_dispatch:
+    inputs:
+      xcode_asset_id:
+        description: Draft release asset ID for a Unity Xcode export
+        type: string
+        required: false
+      xcode_sha256:
+        description: SHA-256 of the Xcode export archive
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -24,6 +33,7 @@ jobs:
         run: echo "CARDBOARDXR_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
 
       - name: Export Unity iOS project
+        if: inputs.xcode_asset_id == ''
         uses: game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00 # v4
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
@@ -34,6 +44,26 @@ jobs:
           targetPlatform: iOS
           buildMethod: ProjectBootstrap.StereoBuilder.BuildIos
           versioning: None
+
+      - name: Import Unity Xcode export
+        if: inputs.xcode_asset_id != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          XCODE_ASSET_ID: ${{ inputs.xcode_asset_id }}
+          XCODE_SHA256: ${{ inputs.xcode_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$XCODE_ASSET_ID" =~ ^[0-9]+$ && "$XCODE_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          archive="$RUNNER_TEMP/CardboardXR-xcode.tar.gz"
+          gh api "repos/$GITHUB_REPOSITORY/releases/assets/$XCODE_ASSET_ID" \
+            -H 'Accept: application/octet-stream' > "$archive"
+          printf '%s  %s\n' "$XCODE_SHA256" "$archive" | shasum -a 256 -c
+          mkdir -p Builds/iOS
+          tar -xzf "$archive" -C Builds/iOS
+          # A Windows export cannot reliably retain the Unix executable bits.
+          find Builds/iOS -type f \( -name il2cpp -o -name '*.sh' -o -name bee_backend \) \
+            -exec chmod +x {} +
 
       - name: Check ARKit and compile for iPhone
         shell: bash
